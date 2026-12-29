@@ -38,6 +38,9 @@ jobs:
       - name: Install dependencies
         run: bash .github/scripts/install-desktop-dependencies.sh
 
+      - name: Install mobile dependencies
+        uses: ./.github/actions/install-mobile-dependencies
+
       - name: Package macOS arm64 dmg
         run: pnpm run build:mac -- --arm64
 

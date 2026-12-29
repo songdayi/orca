@@ -1036,7 +1036,7 @@ module.exports = {
     entitlementsInherit: 'resources/build/entitlements.mac.plist',
     ...(isMacRelease
       ? { sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app.mjs') }
-      : {}),
+      : { identity: '-' }),
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
       ...BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,

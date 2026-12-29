@@ -42,7 +42,11 @@ jobs:
         uses: ./.github/actions/install-mobile-dependencies
 
       - name: Package macOS arm64 dmg
-        run: pnpm run build:mac -- --arm64
+        run: |
+          pnpm run build:desktop
+          pnpm run build:native
+          pnpm run ensure:electron-runtime
+          node config/scripts/desktop-distribution/macos/build-mac-local.mjs --arm64 --publish never
 
       - name: Upload macOS arm64 dmg
         uses: actions/upload-artifact@v7

@@ -253,7 +253,7 @@ export async function workspaceMayOverrideDefaultModel(input: {
   if (!agentReadsProjectModelConfig(input.agent) || independentAgentModelCatalog(input.agent)) {
     return false
   }
-  if (input.agent === 'dsh') {
+  if (input.agent === 'dsh' || input.agent === 'mg') {
     return dshMayLoadEnv(input.workspacePath)
   }
   // Unknown project layers may override defaults anywhere.

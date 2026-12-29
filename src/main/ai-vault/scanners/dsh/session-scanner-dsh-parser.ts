@@ -145,10 +145,11 @@ function buildDshResumeState(
 
 export function createDshSessionResumeState(
   file: FileWithMtime,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  agent: 'dsh' | 'mg' = 'dsh'
 ): ResumableSessionParseState {
   const sessionId = dshSessionIdFromFilePath(file.path)
-  return buildDshResumeState(createAccumulator({ agent: 'dsh', file, sessionId, messages }), {
+  return buildDshResumeState(createAccumulator({ agent, file, sessionId, messages }), {
     sawHeader: false,
     unsupportedOrSubagent: false,
     lineIndex: 0
@@ -161,9 +162,10 @@ export async function parseDshSessionFile(
   platform: NodeJS.Platform = process.platform,
   messages?: TranscriptMessageSink,
   signal?: AbortSignal,
-  onSkippedRecords?: (records: SkippedTranscriptRecord[]) => void
+  onSkippedRecords?: (records: SkippedTranscriptRecord[]) => void,
+  agent: 'dsh' | 'mg' = 'dsh'
 ): Promise<AiVaultSession | null> {
-  const state = createDshSessionResumeState(file, messages)
+  const state = createDshSessionResumeState(file, messages, agent)
   const drain = messages?.drain
   try {
     const read = await consumeCompleteJsonlLines({

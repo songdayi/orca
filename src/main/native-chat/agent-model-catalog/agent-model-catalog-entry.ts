@@ -220,7 +220,11 @@ function priorModelEfforts(previous: AgentModelCatalogEntry | undefined) {
   if (previous?.startupFallback) {
     return previous.verifiedAt === undefined ? [] : (previous.discovered?.models ?? [])
   }
-  if (previous?.agent === 'dsh' && previous.inputStamp && previous.verifiedAt === undefined) {
+  if (
+    (previous?.agent === 'dsh' || previous?.agent === 'mg') &&
+    previous.inputStamp &&
+    previous.verifiedAt === undefined
+  ) {
     return []
   }
   return previous?.models ?? []

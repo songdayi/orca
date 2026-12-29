@@ -202,7 +202,7 @@ export function createAgentModelCatalogRefreshes(context: {
             fingerprint,
             agent,
             (selected, owner, publish) => {
-              if (agent === 'dsh' && publish && resolved?.inputStamp) {
+              if ((agent === 'dsh' || agent === 'mg') && publish && resolved?.inputStamp) {
                 publish.priorOnFallback = () => {
                   const prior = deps.store.observation(fingerprint)
                   if (!prior || prior.inputStamp !== resolved.inputStamp) {

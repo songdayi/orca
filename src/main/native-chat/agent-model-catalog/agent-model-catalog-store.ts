@@ -282,7 +282,7 @@ export class AgentModelCatalogStore {
     selectedModel?: string
   ): Promise<AgentModelCatalogEntry | null> {
     this.isListing(fingerprint)
-    const startedAt = agent === 'dsh' ? this.now() : undefined
+    const startedAt = agent === 'dsh' || agent === 'mg' ? this.now() : undefined
     return refreshAgentModelCatalogListing({
       fingerprint,
       agent,

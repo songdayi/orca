@@ -214,7 +214,7 @@ export function parseCatalogEntry(
   )
   const fallback = asPlainRecord(row.startupFallback)
   if (
-    entry?.agent === 'dsh' &&
+    (entry?.agent === 'dsh' || entry?.agent === 'mg') &&
     fallback &&
     inputStamp &&
     verifiedAt === undefined &&

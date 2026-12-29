@@ -23,7 +23,7 @@ import {
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 function learnsFromChat(agent: string): boolean {
-  return agent !== 'dsh' && agent !== 'pi' && !independentAgentModelCatalog(agent)
+  return agent !== 'dsh' && agent !== 'mg' && agent !== 'pi' && !independentAgentModelCatalog(agent)
 }
 
 function createLaunchReads() {

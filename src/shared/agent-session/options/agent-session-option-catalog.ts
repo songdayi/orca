@@ -109,7 +109,7 @@ export function getAgentSessionOptionLaunchCatalog(
         ? OPENCODE2_LAUNCH_OPTION_CATALOG
         : agent === 'pi'
           ? PI_LAUNCH_OPTION_CATALOG
-          : agent === 'dsh'
+          : agent === 'dsh' || agent === 'mg'
             ? DSH_LAUNCH_OPTION_CATALOG
             : getAgentSessionOptionCatalog(agent)
 }

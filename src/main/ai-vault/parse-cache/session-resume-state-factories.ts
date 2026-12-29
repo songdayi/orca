@@ -55,6 +55,8 @@ export function resumableStateFactoryFor(
       return (messages) => createAntigravitySessionResumeState(candidate.file, messages)
     case 'dsh':
       return (messages) => createDshSessionResumeState(candidate.file, messages)
+    case 'mg':
+      return (messages) => createDshSessionResumeState(candidate.file, messages, 'mg')
     case 'grok':
       return grokAgentHostMetadataPath(candidate.file.path)
         ? (messages) => createCursorSessionResumeState(candidate.file, messages, 'grok')

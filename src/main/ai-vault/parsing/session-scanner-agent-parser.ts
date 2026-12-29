@@ -185,5 +185,7 @@ export async function parseAgentSessionFile(
         : parseKiroSessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
     case 'dsh':
       return parseDshSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
+    case 'mg':
+      return parseDshSessionFile(candidate.file, platform, messages, signal, onSkippedRecords, 'mg')
   }
 }

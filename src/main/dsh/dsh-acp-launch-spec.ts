@@ -1,10 +1,12 @@
 import type { BigIntStats } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
 import { access, lstat, mkdir, rm, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
-import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
+import { directoryAccountBinding, type AcpAccountBinding } from '../acp/launch/acp-account-binding'
 import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
 import type { AcpInstructionsDelivery } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
@@ -13,10 +15,10 @@ import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
-import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
+import { DSH_TRANSCRIPT_IMPORT, MG_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
 import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-model'
 import { dshDesktopProviderArgs } from './dsh-desktop-provider-patch'
-import { dshInstallDirectories } from './dsh-install-directories'
+import { dshInstallDirectories, mgInstallDirectories } from './dsh-install-directories'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -27,6 +29,11 @@ const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
       targetless: [],
       markers: ['-r', '--resume']
     })
+}
+
+const MG_SESSION_HISTORY: StructuredAgentSessionHistory = {
+  ...DSH_SESSION_HISTORY,
+  rowAgents: ['mg']
 }
 
 // DSH listens on ACP before its providers finish loading. Waiting in apply would block appReady.
@@ -126,18 +133,19 @@ async function dshSessionFolderArgs(
 
 // DSH mounts standing instructions via a per-launch Cordis `--patch` plugin without modifying
 // workspace files; `interpolate: false` keeps `{{...}}` text literal (checked live on 0.2.2-rc.5).
-const deliverDshInstructions: AcpInstructionsDelivery = {
-  eachStart: true,
-  withoutText: true,
-  launch: async ({ text, emptyFolder, fullAccess, env }) => {
-    const dir = await emptyFolder()
-    const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
-    try {
-      const pluginPath = join(dir, 'orca-instructions.mjs')
-      const patchPath = join(dir, 'orca-instructions.patch.json')
-      const sandboxKeptPath = join(dir, 'sandbox-kept')
-      // Presets persist across downgrade. Keep grants process-local and revoke old elevated overrides.
-      const plugin = `import { writeFileSync } from 'node:fs'
+function createDshInstructionsDelivery(kind: 'dsh' | 'mg'): AcpInstructionsDelivery {
+  return {
+    eachStart: true,
+    withoutText: true,
+    launch: async ({ text, emptyFolder, fullAccess, env }) => {
+      const dir = await emptyFolder()
+      const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
+      try {
+        const pluginPath = join(dir, 'orca-instructions.mjs')
+        const patchPath = join(dir, 'orca-instructions.patch.json')
+        const sandboxKeptPath = join(dir, 'sandbox-kept')
+        // Presets persist across downgrade. Keep grants process-local and revoke old elevated overrides.
+        const plugin = `import { writeFileSync } from 'node:fs'
 ${DSH_MODEL_STARTUP}
 export const inject = ['systemPrompt', 'sandboxPolicy', 'approval']
 export function apply(ctx) {
@@ -198,28 +206,33 @@ export function apply(ctx) {
   ctx.provide('orcaPermissions', {})
 }
 `
-      const patch = JSON.stringify([
-        { id: 'permission', disabled: true },
-        { insert: [{ id: 'orca-instructions', name: pluginPath }] },
-        { id: 'acp', inject: ['acpAppStartup', 'orcaPermissions'] }
-      ])
-      await writeFile(pluginPath, plugin, { mode: 0o600 })
-      await writeFile(patchPath, patch, { mode: 0o600 })
-      return {
-        args: [...(await dshDesktopProviderArgs(dir, env)), '--patch', patchPath],
-        reopenNotice: () =>
-          access(sandboxKeptPath).then(
-            () => 'dsh-sandbox-kept' as const,
-            () => null
-          ),
-        release
+        const patch = JSON.stringify([
+          { id: 'permission', disabled: true },
+          { insert: [{ id: 'orca-instructions', name: pluginPath }] },
+          { id: 'acp', inject: ['acpAppStartup', 'orcaPermissions'] }
+        ])
+        await writeFile(pluginPath, plugin, { mode: 0o600 })
+        await writeFile(patchPath, patch, { mode: 0o600 })
+        const gatewayArgs = kind === 'mg' ? await mgGatewayPatchArgs(dir, env) : []
+        return {
+          args: [...(await dshDesktopProviderArgs(dir, env)), ...gatewayArgs, '--patch', patchPath],
+          reopenNotice: () =>
+            access(sandboxKeptPath).then(
+              () => 'dsh-sandbox-kept' as const,
+              () => null
+            ),
+          release
+        }
+      } catch (error: unknown) {
+        await release()
+        throw error
       }
-    } catch (error: unknown) {
-      await release()
-      throw error
     }
   }
 }
+
+export const deliverDshInstructions = createDshInstructionsDelivery('dsh')
+export const deliverMgInstructions = createDshInstructionsDelivery('mg')
 
 const DSH_PERMISSION_MODE_ENV = 'DSH_PERMISSION_MODE'
 
@@ -302,4 +315,153 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   resumePreference: 'resume',
   keepsEverySession: true,
   toolFreeSessionStoreArgs: (folder) => dshSessionFolderArgs(folder, [], 'tool-free')
+}
+
+const MG_GATEWAY_PLUGIN_SEGMENTS = [
+  'dsh',
+  'node_modules',
+  '@mg-ai',
+  'company-gateway',
+  'lib',
+  'index.js'
+]
+
+function mgAppResourcesDir(env: Readonly<Record<string, string | undefined>>): string[] {
+  const homePath = env.HOME?.trim() || env.USERPROFILE?.trim() || homedir()
+  const dirs = mgInstallDirectories({ env, homePath }).map((dir) =>
+    join(dir, process.platform === 'win32' ? 'mg-ai.cmd' : 'mg-ai')
+  )
+  const pathValue = env.PATH ?? env.Path ?? ''
+  for (const entry of pathValue.split(delimiter)) {
+    if (entry.trim()) {
+      dirs.push(join(entry.trim(), process.platform === 'win32' ? 'mg-ai.cmd' : 'mg-ai'))
+    }
+  }
+  const resources: string[] = []
+  for (const candidate of dirs) {
+    if (!existsSync(candidate)) {
+      continue
+    }
+    try {
+      const real = realpathSync(candidate)
+      // <Resources>/runtime/cli/bin/mg-ai -> dirname x4 is <Resources>.
+      const dir = dirname(dirname(dirname(dirname(real))))
+      if (existsSync(join(dir, 'app.asar'))) {
+        resources.push(dir)
+      }
+    } catch {
+      // Ignore unreadable candidates; another install location may still resolve.
+    }
+  }
+  return resources
+}
+
+function resolveMgGatewayPluginPath(env: Readonly<Record<string, string | undefined>>): string {
+  const override = env.ORCA_MG_GATEWAY_PLUGIN_PATH?.trim()
+  if (override && existsSync(override)) {
+    return override
+  }
+  const homePath = env.HOME?.trim() || env.USERPROFILE?.trim() || homedir()
+  const resources = [
+    ...mgAppResourcesDir(env),
+    ...(process.platform === 'darwin'
+      ? [
+          '/Applications/MG.app/Contents/Resources',
+          join(homePath, 'Applications/MG.app/Contents/Resources')
+        ]
+      : [])
+  ]
+  for (const resourcesDir of resources) {
+    // Electron's patched fs reads inside app.asar; plain Node cannot stat the nested file.
+    if (existsSync(join(resourcesDir, 'app.asar'))) {
+      return join(resourcesDir, 'app.asar', ...MG_GATEWAY_PLUGIN_SEGMENTS)
+    }
+  }
+  throw new Error(
+    'MG gateway plugin was not found inside MG.app (expected app.asar/dsh/node_modules/@mg-ai/company-gateway)'
+  )
+}
+
+async function mgGatewayPatchArgs(
+  folder: string,
+  env: Readonly<Record<string, string | undefined>>
+): Promise<string[]> {
+  const pluginPath = resolveMgGatewayPluginPath(env)
+  const patchPath = join(folder, 'mg-gateway.patch.json')
+  const patch = JSON.stringify([
+    { insert: [{ id: 'mg-gateway', name: pluginPath }] },
+    {
+      id: 'agent-default-model',
+      config: { provider: 'mozi-genieflow', model: 'deepseek-flash' }
+    },
+    { id: 'acp', config: { provider: 'mozi-genieflow', model: 'deepseek-flash' } }
+  ])
+  await writeFile(patchPath, patch, { mode: 0o600 })
+  return ['--patch', patchPath]
+}
+
+function mgAccountBinding(): AcpAccountBinding {
+  const base = directoryAccountBinding('MG_AI_HOME', (homePath) => join(homePath, '.mg-ai'))
+  return {
+    ...base,
+    // mg-ai launcher honors MG_AI_HOME; set DSH_HOME too so Orca model config reads share the home.
+    environment: (home, env) => {
+      const next = base.environment(home, env)
+      const path = 'path' in home ? home.path : next.MG_AI_HOME
+      return { ...next, ...(path ? { DSH_HOME: path } : {}) }
+    }
+  }
+}
+
+export const MG_LAUNCH_SPEC: AcpLaunchSpec = {
+  agent: 'mg',
+  command: ACP_CHAT_COMMAND_IGNORING_TERMINAL.mg.command,
+  ignoreAgentCommandSetting: true,
+  args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.mg.args],
+  env: {},
+  fullAccessEnv: { [DSH_PERMISSION_MODE_ENV]: 'danger-full-access' },
+  scrubEnvironment: (env, inherited) => scrubDshAcpEnvironment(env, inherited),
+  dialect: DSH_ACP_DIALECT,
+  loginCommand: [],
+  account: mgAccountBinding(),
+  installDirectories: mgInstallDirectories,
+  minimumVersions: ['0.2.0'],
+  configuredModel: (env) => readDshConfiguredModel(env),
+  modelDiscovery: {
+    kind: 'session',
+    listingNamesConfiguredModel: false,
+    inPrivateFolder: true,
+    prepareChatFolderListing: prepareDshListing,
+    listsOnDemand: true,
+    argsInSessionFolder: async (folder, args, env) => [
+      ...(await dshSessionFolderArgs(folder, args, 'listing')),
+      ...(await dshDesktopProviderArgs(folder, env)),
+      ...(await mgGatewayPatchArgs(folder, env))
+    ]
+  },
+  modelConfigFiles: ({ env, homePath, directory }) => {
+    const dshHome = resolveDshHomeForEnv(env, homePath)
+    return [
+      join(directory, '.env'),
+      join(dshHome, '.env'),
+      join(dshHome, 'cordis.patch.yml'),
+      join(dshHome, '.credentials.yaml'),
+      join(dshHome, 'settings.yml'),
+      join(dshHome, 'settings.yaml'),
+      join(dshHome, 'storages', 'settings.json'),
+      join(dshHome, 'profiles', 'acp', 'cordis.patch.yml'),
+      join(dshHome, 'profiles', 'acp', 'package.json'),
+      join(dshHome, 'profiles', 'desktop', 'cordis.patch.yml')
+    ]
+  },
+  instructions: deliverMgInstructions,
+  absoluteMcpCommands: true,
+  transcriptImport: MG_TRANSCRIPT_IMPORT,
+  sessionHistory: MG_SESSION_HISTORY,
+  resumePreference: 'resume',
+  keepsEverySession: true,
+  toolFreeSessionStoreArgs: async (folder) => [
+    ...(await dshSessionFolderArgs(folder, [], 'tool-free')),
+    ...(await mgGatewayPatchArgs(folder, process.env))
+  ]
 }

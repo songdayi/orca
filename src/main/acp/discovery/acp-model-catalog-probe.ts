@@ -110,7 +110,7 @@ export function createAcpModelCatalogProbe(
     })
     const { configInput } = stamp
     // DSH never learns defaults from chat. Its fallback reuses verified effort menus.
-    const prefix = spec.agent === 'dsh' ? '' : status.stampPrefix
+    const prefix = spec.agent === 'dsh' || spec.agent === 'mg' ? '' : status.stampPrefix
     return {
       answerSignIn: spec.signIn?.answered,
       identity: { command, prefixArgs, cwd, workspace },

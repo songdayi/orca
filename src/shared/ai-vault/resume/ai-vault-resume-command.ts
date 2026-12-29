@@ -62,7 +62,8 @@ export function buildAiVaultResumeCommand(args: {
       : buildAgentResumeInvocation(agent, [baseCommand, ...profileArgs].join(' '), sessionArg)
 
   const kiroHome = agent === 'kiro' ? kiroHomeFromSessionFilePath(referencePath) : null
-  const dshHome = agent === 'dsh' ? dshHomeFromSessionFilePath(referencePath) : null
+  const dshHome =
+    agent === 'dsh' || agent === 'mg' ? dshHomeFromSessionFilePath(referencePath) : null
   return buildAiVaultResumeShellCommand({
     resumeCommand,
     cwd,
@@ -261,6 +262,8 @@ function buildAgentResumeInvocation(
       return `${baseCommand} --resume-id ${sessionArg}`
     case 'dsh':
       return `${baseCommand} --backend=dsh --resume ${sessionArg}`
+    case 'mg':
+      return `${baseCommand} --resume ${sessionArg}`
   }
 }
 

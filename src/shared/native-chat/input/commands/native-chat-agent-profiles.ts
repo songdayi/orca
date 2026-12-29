@@ -170,6 +170,12 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
   },
+  mg: {
+    skillPrefix: '/',
+    skillSourceOwner: 'mg',
+    keepsScannedSkills: true,
+    expandsSlashCommandsFromText: true
+  },
   // Qoder CN reports skills as commands. Only shared `.agents/skills` roots are known; its own folder is unverified.
   'qoder-cn': {
     skillPrefix: '/',

@@ -61,40 +61,45 @@ async function canonicalDshLogInDir(sessionDir: string): Promise<string | null> 
 }
 
 /** DSH persists `<dshHome>/sessions/<encoded-cwd>/<session-id>/session(.vN)?.jsonl(.zstd)?`. */
-export const DSH_TRANSCRIPT_IMPORT = directoryTranscriptImport({
-  conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
-  accountHomeCandidates: ({ selectedAccountHomePath }) => [
-    ...new Set([selectedAccountHomePath, join(homedir(), '.dsh')])
-  ],
-  findTranscript: async ({ providerSessionId, store, workspaceCwd }) => {
-    if (!SESSION_ID.test(providerSessionId)) {
-      return null
-    }
-    const directBucket = workspaceCwd ? dshEncodedCwdBucket(workspaceCwd) : null
-    if (directBucket) {
-      const directMatch = await canonicalDshLogInDir(join(store, directBucket, providerSessionId))
-      if (directMatch) {
-        return directMatch
-      }
-    }
-    let cwdDirs
-    try {
-      cwdDirs = await readdir(store, { withFileTypes: true })
-    } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+function createDshTranscriptImport(defaultHomeName: '.dsh' | '.mg-ai') {
+  return directoryTranscriptImport({
+    conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
+    accountHomeCandidates: ({ selectedAccountHomePath }) => [
+      ...new Set([selectedAccountHomePath, join(homedir(), defaultHomeName)])
+    ],
+    findTranscript: async ({ providerSessionId, store, workspaceCwd }) => {
+      if (!SESSION_ID.test(providerSessionId)) {
         return null
       }
-      throw error
-    }
-    for (const dir of cwdDirs) {
-      if (!dir.isDirectory() || dir.name === directBucket) {
-        continue
+      const directBucket = workspaceCwd ? dshEncodedCwdBucket(workspaceCwd) : null
+      if (directBucket) {
+        const directMatch = await canonicalDshLogInDir(join(store, directBucket, providerSessionId))
+        if (directMatch) {
+          return directMatch
+        }
       }
-      const match = await canonicalDshLogInDir(join(store, dir.name, providerSessionId))
-      if (match) {
-        return match
+      let cwdDirs
+      try {
+        cwdDirs = await readdir(store, { withFileTypes: true })
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+          return null
+        }
+        throw error
       }
+      for (const dir of cwdDirs) {
+        if (!dir.isDirectory() || dir.name === directBucket) {
+          continue
+        }
+        const match = await canonicalDshLogInDir(join(store, dir.name, providerSessionId))
+        if (match) {
+          return match
+        }
+      }
+      return null
     }
-    return null
-  }
-})
+  })
+}
+
+export const DSH_TRANSCRIPT_IMPORT = createDshTranscriptImport('.dsh')
+export const MG_TRANSCRIPT_IMPORT = createDshTranscriptImport('.mg-ai')

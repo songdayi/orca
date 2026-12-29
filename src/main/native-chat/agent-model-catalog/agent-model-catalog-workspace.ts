@@ -80,7 +80,9 @@ export async function catalogFolder(
     workspacePath === undefined && session
       ? await sessionWorkspacePath(deps, session)
       : workspacePath
-  return agent === 'dsh' && folder !== null ? dshCatalogFolder(folder) : (folder ?? undefined)
+  return (agent === 'dsh' || agent === 'mg') && folder !== null
+    ? dshCatalogFolder(folder)
+    : (folder ?? undefined)
 }
 
 /** Learn account defaults only without workspace overrides; null resolution retires stale facts. */

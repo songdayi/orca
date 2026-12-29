@@ -332,6 +332,17 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     submitRetryDelayMs: 1000,
     submitRetryBudgetMs: 30_000
   },
+  mg: {
+    detectCmd: 'mg-ai',
+    // MG ships an ACP chat backend only, so keep it out of terminal launch pickers.
+    detectUnsupportedRuntimes: ['darwin', 'win32', 'linux', 'wsl'],
+    launchCmd: 'mg-ai --profile acp',
+    expectedProcess: 'mg-ai',
+    promptInjectionMode: 'stdin-after-start',
+    draftPasteReadySignal: 'dsh-composer-prompt',
+    submitRetryDelayMs: 1000,
+    submitRetryBudgetMs: 30_000
+  },
   zcode: {
     detectCmd: 'zcode',
     // ZCode sets process.title to zcode-cli; matching only its zcode launch name would reject dispatch as no_agent_detected.

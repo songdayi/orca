@@ -41,7 +41,17 @@ type LaunchOptionsInput = LaunchOptionsEdit & {
   stageTargets?: readonly LaunchOptionsStageTarget[]
 }
 
-const defaults = ['antigravity', 'codex', 'dsh', 'grok', 'hermes', 'minimax-code', 'omp', 'pi']
+const defaults = [
+  'antigravity',
+  'codex',
+  'dsh',
+  'mg',
+  'grok',
+  'hermes',
+  'minimax-code',
+  'omp',
+  'pi'
+]
 const clearsToDefault = (agent: string, keys: string[]) =>
   keys.includes('model') && defaults.includes(agent)
 

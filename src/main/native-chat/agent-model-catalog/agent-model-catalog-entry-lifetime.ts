@@ -139,7 +139,7 @@ function settleAgentModelDiscovery(
   reading: AgentModelListingReading
 ): void {
   const { agent, settled, accountKnown, halfFinished, offlineFallback } = reading
-  if (offlineFallback && agent !== 'dsh') {
+  if (offlineFallback && agent !== 'dsh' && agent !== 'mg') {
     recordOfflineFallback(state, fingerprint, agent)
   } else {
     if (settled && !halfFinished) {
@@ -230,7 +230,9 @@ function writeAgentModelCatalogSuccess(
   const fallback = source === 'discovery' && success.offlineFallback === true
   const reading = {
     startupFallback:
-      settled && fallback && agent === 'dsh' ? dshStartupFallback(state, standing) : undefined,
+      settled && fallback && (agent === 'dsh' || agent === 'mg')
+        ? dshStartupFallback(state, standing)
+        : undefined,
     agent,
     settled,
     accountKnown,

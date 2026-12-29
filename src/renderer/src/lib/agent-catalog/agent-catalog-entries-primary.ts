@@ -116,6 +116,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://deepseek-harness.github.io/deepseek-harness/'
     },
     {
+      id: 'mg',
+      label: translate('auto.lib.agent.catalog.mg_label', 'MG'),
+      cmd: 'mg-ai',
+      searchAliases: ['mg', 'mg-ai', 'mozi', 'genieflow', 'mozi genie'],
+      homepageUrl: 'https://www.amh-group.com/'
+    },
+    {
       id: 'qoder',
       label: translate('auto.lib.agent.catalog.qoder_label', 'Qoder CLI'),
       cmd: 'qodercli',

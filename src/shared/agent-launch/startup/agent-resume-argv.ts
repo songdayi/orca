@@ -123,6 +123,10 @@ export function getAgentResumeArgv(
       return providerSession.key === 'session_id'
         ? ['dsh-tui', '--backend=dsh', '--resume', id]
         : null
+    case 'mg':
+      return providerSession.key === 'session_id'
+        ? ['mg-ai', '--profile', 'tui', '--resume', id]
+        : null
     case 'jcode':
       return providerSession.key === 'session_id' ? ['jcode', '--resume', id] : null
     case 'kiro':

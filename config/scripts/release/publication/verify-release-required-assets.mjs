@@ -35,13 +35,13 @@ export function getRequiredReleaseAssetNames(tag) {
     'orca-windows-setup.exe.blockmap',
     'orca-windows-setup-arm64.exe',
     'orca-windows-setup-arm64.exe.blockmap',
-    `Orca-${version}-mac.zip`,
-    `Orca-${version}-mac.zip.blockmap`,
-    `Orca-${version}-arm64-mac.zip`,
-    `Orca-${version}-arm64-mac.zip.blockmap`,
-    'orca-macos-x64.dmg',
-    'orca-macos-x64.dmg.blockmap',
-    'orca-macos-arm64.dmg',
+    `my-orca-${version}-mac.zip`,
+    `my-orca-${version}-mac.zip.blockmap`,
+    `my-orca-${version}-arm64-mac.zip`,
+    `my-orca-${version}-arm64-mac.zip.blockmap`,
+    'my-orca-macos-x64.dmg',
+    'my-orca-macos-x64.dmg.blockmap',
+    'my-orca-macos-arm64.dmg',
     'orca-macos-arm64.dmg.blockmap'
   ]
 }

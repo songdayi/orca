@@ -209,7 +209,13 @@ export function apply(ctx) {
         const patch = JSON.stringify([
           { id: 'permission', disabled: true },
           { insert: [{ id: 'orca-instructions', name: pluginPath }] },
-          { id: 'acp', inject: ['acpAppStartup', 'orcaPermissions'] }
+          {
+            id: 'acp',
+            inject:
+              kind === 'mg'
+                ? ['acpAppStartup', 'orcaPermissions', 'mgReady']
+                : ['acpAppStartup', 'orcaPermissions']
+          }
         ])
         await writeFile(pluginPath, plugin, { mode: 0o600 })
         await writeFile(patchPath, patch, { mode: 0o600 })
@@ -382,19 +388,62 @@ function resolveMgGatewayPluginPath(env: Readonly<Record<string, string | undefi
   )
 }
 
+// The ACP bridge starts before MG's async model catalog refresh finishes, so session/new would
+// only see the two seed models. An async Cordis plugin holds boot until the gateway catalog is in.
+const MG_READY_PLUGIN = `export const inject = ['llm']
+export async function apply(ctx) {
+  await new Promise((resolve) => {
+    let done = false
+    const finish = () => {
+      if (done) return
+      done = true
+      clearInterval(poll)
+      clearTimeout(timer)
+      resolve()
+    }
+    ctx.on('llm/models-updated', (provider) => {
+      if (!provider || provider === 'mozi-genieflow') finish()
+    })
+    const check = () => {
+      Promise.resolve()
+        .then(() => ctx.llm.listModels('mozi-genieflow'))
+        .then((models) => {
+          if (Array.isArray(models) && models.length > 2) finish()
+        })
+        .catch(() => {})
+    }
+    const poll = setInterval(check, 100)
+    const timer = setTimeout(finish, 6000)
+    check()
+  })
+  ctx.provide('mgReady', {})
+}
+`
+
 async function mgGatewayPatchArgs(
   folder: string,
   env: Readonly<Record<string, string | undefined>>
 ): Promise<string[]> {
   const pluginPath = resolveMgGatewayPluginPath(env)
+  const readyPluginPath = join(folder, 'mg-ready.mjs')
   const patchPath = join(folder, 'mg-gateway.patch.json')
+  await writeFile(readyPluginPath, MG_READY_PLUGIN, { mode: 0o600 })
   const patch = JSON.stringify([
-    { insert: [{ id: 'mg-gateway', name: pluginPath }] },
+    {
+      insert: [
+        { id: 'mg-gateway', name: pluginPath },
+        { id: 'mg-ready', name: readyPluginPath }
+      ]
+    },
     {
       id: 'agent-default-model',
       config: { provider: 'mozi-genieflow', model: 'deepseek-flash' }
     },
-    { id: 'acp', config: { provider: 'mozi-genieflow', model: 'deepseek-flash' } }
+    {
+      id: 'acp',
+      config: { provider: 'mozi-genieflow', model: 'deepseek-flash' },
+      inject: ['acpAppStartup', 'mgReady']
+    }
   ])
   await writeFile(patchPath, patch, { mode: 0o600 })
   return ['--patch', patchPath]
@@ -413,6 +462,35 @@ function mgAccountBinding(): AcpAccountBinding {
   }
 }
 
+const MG_DIRECT_HOSTS = ['localhost', '127.0.0.1', '::1', '.amh-group.com']
+
+function withMgDirectHosts(env: Record<string, string>): void {
+  for (const key of ['NO_PROXY', 'no_proxy'] as const) {
+    const current = env[key]?.trim() ?? ''
+    const entries = current
+      .split(/[;,\s]+/)
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+    for (const host of MG_DIRECT_HOSTS) {
+      if (!entries.some((entry) => entry.toLowerCase() === host)) {
+        entries.push(host)
+      }
+    }
+    env[key] = entries.join(',')
+  }
+}
+
+/** MG's internal gateway/admin hosts must bypass any configured HTTP proxy; external providers still use it. */
+export function scrubMgAcpEnvironment(
+  env: Record<string, string>,
+  inherited: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  const removed = scrubDshAcpEnvironment(env, inherited, platform)
+  withMgDirectHosts(env)
+  return removed
+}
+
 export const MG_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'mg',
   command: ACP_CHAT_COMMAND_IGNORING_TERMINAL.mg.command,
@@ -420,7 +498,7 @@ export const MG_LAUNCH_SPEC: AcpLaunchSpec = {
   args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.mg.args],
   env: {},
   fullAccessEnv: { [DSH_PERMISSION_MODE_ENV]: 'danger-full-access' },
-  scrubEnvironment: (env, inherited) => scrubDshAcpEnvironment(env, inherited),
+  scrubEnvironment: (env, inherited) => scrubMgAcpEnvironment(env, inherited),
   dialect: DSH_ACP_DIALECT,
   loginCommand: [],
   account: mgAccountBinding(),
